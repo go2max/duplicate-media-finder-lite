@@ -83,6 +83,8 @@ The tests cover the file-safety helpers (path containment, symlinks, checksums).
 
 Welcome. See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
+Want to try it on a real site first? Follow the hands-on checklist in [docs/TESTING.md](docs/TESTING.md).
+
 ## About / Built with AI
 
 This plugin was designed and written by **Maxxed AI**. The code is AI-generated, with human review and direction. It has a small test suite and has been linted, but it has not been through a formal security audit. Please read the code and try it on a staging copy (with a backup) before using it on a production site.
