@@ -1,0 +1,12 @@
+{
+  "name": "maxxed-ai/duplicate-media-finder",
+  "description": "Test tooling for the Duplicate Media Finder WordPress plugin (Duplicate Media Finder).",
+  "type": "project",
+  "license": "GPL-2.0-or-later",
+  "require-dev": {
+    "phpunit/phpunit": "^9.6"
+  },
+  "scripts": {
+    "test": "phpunit"
+  }
+}
