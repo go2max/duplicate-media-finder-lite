@@ -8,7 +8,9 @@
 
 ## Install by upload
 
-1. Zip the plugin folder so the zip contains a single `duplicate-media-finder/` folder.
+1. Build a zip that contains a single `duplicate-media-finder/` folder. From a clone of this repo:
+   `git archive --prefix=duplicate-media-finder/ -o duplicate-media-finder.zip HEAD`
+   (tests, docs and CI files are left out via `.gitattributes`).
 2. In WordPress go to **Plugins > Add New > Upload Plugin**, choose the zip, and install.
 3. Click **Activate**.
 
