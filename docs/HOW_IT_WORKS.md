@@ -7,6 +7,7 @@
 | `duplicate-media-finder.php` | Plugin header, constants, loads the includes and boots them |
 | `includes/class-dmf-core.php` | `Duplicate_Media_Finder`: menu, scan, CSV export, page rendering |
 | `includes/class-dmf-files.php` | `DMF_Files`: `within()` path-safety check and `fingerprint()` size+SHA-256 |
+| `includes/class-dmf-report.php` | `DMF_Report`: canonical ranking, CSV cell escaping, scan summary (no WordPress dependencies) |
 | `includes/class-dmf-settings.php` | `DMF_Settings`: About page and Plugins-screen link |
 | `assets/admin.css` | Minimal styling for the admin page |
 | `uninstall.php` | Deletes cached scan transients on uninstall |
@@ -18,9 +19,9 @@
 2. `scan()` checks `upload_files` and the nonce, then loads up to `DMF_SCAN_LIMIT` attachments (`get_posts`, ordered by ID ascending).
 3. Each file is checked with `DMF_Files::within()` (real path under uploads, not a symlink) and bucketed by `filesize()`.
 4. Buckets of 2+ are hashed with `DMF_Files::fingerprint()`; equal hashes form a group.
-5. Rows are sorted by usage (descending) then ID; the first becomes `canonical`.
+5. Usage = published/draft/private posts (not revisions, trash or auto-drafts) whose content contains the attachment URL. Rows are sorted by usage (descending) then ID via `DMF_Report::rank()`; the first becomes `canonical`.
 6. Results `{created, groups, errors}` are stored with `set_transient( 'dmf_results_{user_id}', ..., HOUR_IN_SECONDS )` and the user is redirected back.
-7. **Export** reads the same transient and streams CSV via `php://output`.
+7. **Export** reads the same transient and streams CSV via `php://output`; every cell passes through `DMF_Report::csv_cell()` to block spreadsheet formula injection.
 
 ## Options and hooks
 

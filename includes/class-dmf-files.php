@@ -30,6 +30,11 @@ final class DMF_Files {
 	 * @return bool True only if the path is a real, non-link path under $base.
 	 */
 	public static function within( $path, $base ) {
+		// realpath( '' ) returns the current directory, so an empty path (for
+		// example an attachment with no file on record) must be refused first.
+		if ( ! is_string( $path ) || '' === $path || ! is_string( $base ) || '' === $base ) {
+			return false;
+		}
 		$real = realpath( $path );
 		$root = realpath( $base );
 		if ( false === $real || false === $root || is_link( $path ) ) {

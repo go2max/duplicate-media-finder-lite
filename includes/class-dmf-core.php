@@ -83,7 +83,15 @@ final class Duplicate_Media_Finder {
 		if ( ! $url ) {
 			return 0;
 		}
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(ID) FROM {$wpdb->posts} WHERE post_content LIKE %s", '%' . $wpdb->esc_like( $url ) . '%' ) );
+		// Revisions, autosaves (both 'inherit'), trashed posts and auto-drafts
+		// are not real uses: counting them would inflate the score of a copy
+		// that only ever appeared in an old draft.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(ID) FROM {$wpdb->posts} WHERE post_type NOT IN ('revision', 'attachment') AND post_status NOT IN ('inherit', 'trash', 'auto-draft') AND post_content LIKE %s",
+				'%' . $wpdb->esc_like( $url ) . '%'
+			)
+		);
 	}
 
 	/**
@@ -153,23 +161,14 @@ final class Duplicate_Media_Finder {
 						'usage'    => self::usage( $post->ID ),
 					);
 				}
-				// Order so the most-used copy comes first (ties: oldest ID),
-				// and suggest that first one as the "canonical" copy to keep.
-				usort(
-					$rows,
-					function ( $a, $b ) {
-						if ( $a['usage'] === $b['usage'] ) {
-							return $a['id'] <=> $b['id'];
-						}
-						return $b['usage'] <=> $a['usage'];
-					}
-				);
+				// Most-used copy first (ties: oldest ID); that one is the suggested "canonical" copy.
+				$rows     = DMF_Report::rank( $rows );
 				$groups[] = array( 'hash' => $hash, 'canonical' => $rows[0]['id'], 'rows' => $rows );
 			}
 		}
 
 		// Cache for one hour, then send the browser back to the page.
-		set_transient( self::key(), array( 'created' => time(), 'groups' => $groups, 'errors' => $errors ), HOUR_IN_SECONDS );
+		set_transient( self::key(), array( 'created' => time(), 'scanned' => count( $items ), 'groups' => $groups, 'errors' => $errors ), HOUR_IN_SECONDS );
 		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'dmf_notice' => 'scanned' ), admin_url( 'tools.php' ) ) );
 		exit;
 	}
@@ -192,7 +191,7 @@ final class Duplicate_Media_Finder {
 		fputcsv( $out, array( 'SHA-256', 'Recommended Canonical ID', 'Attachment ID', 'Title', 'File', 'Bytes', 'Uploaded GMT', 'Detected Uses', 'Action' ) );
 		foreach ( $data['groups'] as $group ) {
 			foreach ( $group['rows'] as $row ) {
-				fputcsv( $out, array( $group['hash'], $group['canonical'], $row['id'], $row['title'], $row['file'], $row['size'], $row['uploaded'], $row['usage'], 'REVIEW ONLY' ) );
+				fputcsv( $out, array_map( array( 'DMF_Report', 'csv_cell' ), array( $group['hash'], $group['canonical'], $row['id'], $row['title'], $row['file'], $row['size'], $row['uploaded'], $row['usage'], 'REVIEW ONLY' ) ) );
 			}
 		}
 		fclose( $out );
@@ -218,8 +217,31 @@ final class Duplicate_Media_Finder {
 			)
 		) . '</p><form class="mts-panel" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="dmf_scan">';
 		wp_nonce_field( 'dmf_scan' );
-		submit_button( sprintf( 'Scan up to %d media items', self::limit() ), 'primary', 'submit', false );
+		/* translators: %d: number of media items scanned per run. */
+		submit_button( sprintf( __( 'Scan up to %d media items', 'duplicate-media-finder' ), self::limit() ), 'primary', 'submit', false );
 		echo '</form>';
+
+		// After a scan, always say what happened, including "nothing found".
+		if ( is_array( $data ) && isset( $_GET['dmf_notice'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display only.
+			$stats = DMF_Report::summary( $groups );
+			if ( $stats['groups'] ) {
+				$message = sprintf(
+					/* translators: 1: items scanned, 2: duplicate groups, 3: redundant copies, 4: human-readable size. */
+					__( 'Scanned %1$d media items: found %2$d duplicate groups with %3$d redundant copies (%4$s that could be reclaimed after review).', 'duplicate-media-finder' ),
+					isset( $data['scanned'] ) ? (int) $data['scanned'] : 0,
+					$stats['groups'],
+					$stats['extra_copies'],
+					size_format( $stats['extra_bytes'] )
+				);
+			} else {
+				$message = sprintf(
+					/* translators: %d: items scanned. */
+					__( 'Scanned %d media items: no exact duplicates found.', 'duplicate-media-finder' ),
+					isset( $data['scanned'] ) ? (int) $data['scanned'] : 0
+				);
+			}
+			echo '<div class="notice notice-success inline"><p>' . esc_html( $message ) . '</p></div>';
+		}
 
 		if ( $groups ) {
 			echo '<section class="mts-panel"><div class="mts-heading"><h2>Exact duplicate groups</h2><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="dmf_export">';
@@ -227,7 +249,7 @@ final class Duplicate_Media_Finder {
 			submit_button( 'Export review plan', 'secondary', 'submit', false );
 			echo '</form></div>';
 			foreach ( $groups as $index => $group ) {
-				echo '<h3>Group ' . esc_html( $index + 1 ) . ' <code>' . esc_html( substr( $group['hash'], 0, 12 ) ) . '</code></h3><div class="mts-table"><table class="widefat striped"><thead><tr><th>Attachment</th><th>Bytes</th><th>Uses</th><th>Plan</th></tr></thead><tbody>';
+				echo '<h3>Group ' . esc_html( $index + 1 ) . ' <code>' . esc_html( substr( $group['hash'], 0, 12 ) ) . '</code></h3><div class="mts-table"><table class="widefat striped"><thead><tr><th class="dmf-col-file">Attachment</th><th>Bytes</th><th>Uses</th><th>Plan</th></tr></thead><tbody>';
 				foreach ( $group['rows'] as $row ) {
 					echo '<tr><td><a href="' . esc_url( get_edit_post_link( $row['id'] ) ) . '">' . esc_html( $row['title'] ?: $row['file'] ) . '</a><br><code>' . esc_html( $row['file'] ) . '</code></td><td>' . esc_html( $row['size'] ) . '</td><td>' . esc_html( $row['usage'] ) . '</td><td>' . ( $row['id'] === $group['canonical'] ? '<strong>Suggested canonical</strong>' : 'Review replacement' ) . '</td></tr>';
 				}
@@ -237,7 +259,7 @@ final class Duplicate_Media_Finder {
 		}
 
 		if ( $errors ) {
-			echo '<details class="mts-panel"><summary>' . esc_html( sprintf( '%d files need manual review', count( $errors ) ) ) . '</summary><ul>';
+			echo '<details class="mts-panel"><summary>' . esc_html( sprintf( /* translators: %d: number of files. */ _n( '%d file needs manual review', '%d files need manual review', count( $errors ), 'duplicate-media-finder' ), count( $errors ) ) ) . '</summary><ul>';
 			foreach ( $errors as $error ) {
 				echo '<li>#' . esc_html( $error['id'] ) . ' ' . esc_html( $error['file'] ) . ': ' . esc_html( $error['reason'] ) . '</li>';
 			}
