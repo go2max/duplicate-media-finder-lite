@@ -80,4 +80,16 @@ final class DmfFilesTest extends TestCase {
 			DMF_Files::fingerprint( $b, $this->base )['sha256']
 		);
 	}
+
+	public function test_within_rejects_empty_path() {
+		// realpath( '' ) resolves to the current directory; that must never count as "inside".
+		$cwd = getcwd();
+		chdir( $this->base );
+		try {
+			$this->assertFalse( DMF_Files::within( '', $this->base ) );
+			$this->assertFalse( DMF_Files::within( false, $this->base ) );
+		} finally {
+			chdir( $cwd );
+		}
+	}
 }

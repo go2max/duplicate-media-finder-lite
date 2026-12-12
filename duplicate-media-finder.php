@@ -38,6 +38,7 @@ define( 'DMF_URL', plugin_dir_url( __FILE__ ) );
 define( 'DMF_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
 
 require_once DMF_DIR . 'includes/class-dmf-files.php';
+require_once DMF_DIR . 'includes/class-dmf-report.php';
 require_once DMF_DIR . 'includes/class-dmf-core.php';
 require_once DMF_DIR . 'includes/class-dmf-settings.php';
 

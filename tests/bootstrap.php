@@ -8,3 +8,4 @@
 define( 'DMF_TESTING', true );
 
 require_once __DIR__ . '/../includes/class-dmf-files.php';
+require_once __DIR__ . '/../includes/class-dmf-report.php';
